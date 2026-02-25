@@ -1,0 +1,46 @@
+services:
+  traefik:
+    image: traefik
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --certificatesresolvers.mytlschallenge.acme.tlschallenge=true
+      - --certificatesresolvers.mytlschallenge.acme.email=${SSL_EMAIL}
+      - --certificatesresolvers.mytlschallenge.acme.storage=/letsencrypt/acme.json
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - traefik_data:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - edge
+
+  openclaw:
+    image: ghcr.io/hostinger/hvps-openclaw:latest
+    env_file:
+      - .env
+    expose:
+      - "${PORT}"
+    volumes:
+      - ./data:/data
+      - ./data/linuxbrew:/home/linuxbrew
+    networks:
+      - edge
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.openclaw.rule=Host(`${OPENCLAW_SUBDOMAIN}.${DOMAIN_NAME}`)
+      - traefik.http.routers.openclaw.entrypoints=web,websecure
+      - traefik.http.routers.openclaw.tls=true
+      - traefik.http.routers.openclaw.tls.certresolver=mytlschallenge
+      - traefik.http.services.openclaw.loadbalancer.server.port=${PORT}
+
+networks:
+  edge:
+
+volumes:
+  traefik_data:
